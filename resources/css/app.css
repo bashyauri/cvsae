@@ -1,0 +1,51 @@
+@import 'tailwindcss';
+@import '../../vendor/filament/support/resources/css/index.css';
+@import '../../vendor/filament/actions/resources/css/index.css';
+@import '../../vendor/filament/forms/resources/css/index.css';
+@import '../../vendor/filament/infolists/resources/css/index.css';
+@import '../../vendor/filament/notifications/resources/css/index.css';
+@import '../../vendor/filament/schemas/resources/css/index.css';
+@import '../../vendor/filament/tables/resources/css/index.css';
+@import '../../vendor/filament/widgets/resources/css/index.css';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+@source '../**/*.vue';
+@source '../../vendor/robsontenorio/mary/src/View/Components/**/*.php';
+
+@plugin "daisyui" {
+    themes: light --default;
+}
+
+@plugin "daisyui/theme" {
+    name: "light";
+    default: true;
+    prefersdark: false;
+    color-scheme: light;
+
+    --color-base-100: #ffffff;
+    --color-base-200: #f7faf7;
+    --color-base-300: #e2e8e2;
+    --color-base-content: #18241c;
+    --color-primary: #166534;
+    --color-primary-content: #ffffff;
+    --color-secondary: #facc15;
+    --color-secondary-content: #29220a;
+    --color-accent: #eab308;
+    --color-accent-content: #29220a;
+    --color-neutral: #26352b;
+    --color-neutral-content: #ffffff;
+    --color-success: #15803d;
+    --color-success-content: #ffffff;
+}
+
+@theme {
+    --font-sans:
+        ui-sans-serif, system-ui, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
