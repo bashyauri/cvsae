@@ -80,6 +80,8 @@ class CvsaeApplicationController extends Controller
             return redirect()->route('student.portal');
         }
 
+        $dateOfBirth = $registrationPortal->normalizeDateOfBirth($application->date_of_birth)
+            ?? $context['profile']['date_of_birth'];
         $trades = Trade::query()->where('is_active', true)->orderBy('name')->get();
         $levelOptions = $this->levelOptions($context['profile']['level'], $application->level);
         $programme = $application->student_programme;
@@ -113,6 +115,7 @@ class CvsaeApplicationController extends Controller
             'uploadedPhotoAvailable' => $uploadedPhotoAvailable,
             'portalPhotoAvailable' => $portalPhotoAvailable,
             'currentPhoneNumber' => $context['profile']['phone_number'],
+            'dateOfBirth' => $dateOfBirth,
             'formNumber' => $this->formNumber($application, $session),
         ]);
     }

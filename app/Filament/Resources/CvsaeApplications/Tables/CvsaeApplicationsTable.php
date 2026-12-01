@@ -4,14 +4,24 @@ namespace App\Filament\Resources\CvsaeApplications\Tables;
 
 use App\Models\CvsaeApplication;
 use App\Models\TradeGroup;
+use App\Models\TradeWaitlistEntry;
+use App\Services\Cvsae\TradeAllocationService;
 use App\Services\RegistrationPortal\RegistrationPortalService;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class CvsaeApplicationsTable
@@ -142,6 +152,119 @@ class CvsaeApplicationsTable
             ])
             ->defaultSort('submitted_at', 'desc')
             ->recordActions([ViewAction::make()])
-            ->toolbarActions([]);
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('assignSelectedToGroup')
+                        ->label('Assign selected to one group')
+                        ->color('warning')
+                        ->schema(function (Collection $records): array {
+                            $sessionIds = $records->pluck('academic_session_id')->unique();
+                            $programmes = $records->pluck('student_programme')->unique();
+                            $canChooseGroup = $sessionIds->count() === 1
+                                && $programmes->count() === 1
+                                && in_array($programmes->first(), ['regular', 'evening'], true);
+                            $options = [];
+
+                            if ($canChooseGroup) {
+                                $period = $programmes->first() === 'regular' ? 'evening' : 'morning';
+                                $groups = TradeGroup::query()
+                                    ->with('trade')
+                                    ->where('academic_session_id', $sessionIds->first())
+                                    ->where('period', $period)
+                                    ->orderBy('trade_id')
+                                    ->orderBy('code')
+                                    ->get();
+
+                                foreach ($groups as $group) {
+                                    $allocated = CvsaeApplication::query()
+                                        ->where('trade_group_id', $group->id)
+                                        ->whereNotNull('allocated_at')
+                                        ->count();
+                                    $offered = TradeWaitlistEntry::query()
+                                        ->where('offered_group_id', $group->id)
+                                        ->where('status', 'offered')
+                                        ->count();
+                                    $remaining = max(0, (int) $group->capacity - $allocated - $offered);
+                                    $options[$group->id] = "{$group->trade->name} — Group {$group->code} ({$group->day_of_week}, {$period}; {$remaining} of {$group->capacity} places left)";
+                                }
+                            }
+
+                            return [
+                                Select::make('group_id')
+                                    ->label('Destination group')
+                                    ->options($options)
+                                    ->searchable()
+                                    ->required()
+                                    ->disabled(! $canChooseGroup)
+                                    ->helperText($canChooseGroup
+                                        ? 'All selected students must fit in this group. Regular students attend in the evening; Evening students attend in the morning.'
+                                        : 'Filter and select applications from one academic session and one programme before assigning them together.'),
+                                Textarea::make('reason')
+                                    ->label('Reason for group assignment')
+                                    ->required()
+                                    ->minLength(10)
+                                    ->maxLength(2000),
+                            ];
+                        })
+                        ->requiresConfirmation()
+                        ->authorize(fn (): bool => auth()->user()?->can('Update:CvsaeApplication') ?? false)
+                        ->authorizeIndividualRecords('update')
+                        ->action(function (Collection $records, array $data, TradeAllocationService $allocation): void {
+                            $sessionIds = $records->pluck('academic_session_id')->unique();
+                            $programmes = $records->pluck('student_programme')->unique();
+
+                            if ($sessionIds->count() !== 1
+                                || $programmes->count() !== 1
+                                || ! in_array($programmes->first(), ['regular', 'evening'], true)) {
+                                throw ValidationException::withMessages([
+                                    'group_id' => 'Select applications from one academic session and one programme at a time.',
+                                ]);
+                            }
+
+                            $period = $programmes->first() === 'regular' ? 'evening' : 'morning';
+                            $group = TradeGroup::query()
+                                ->with('trade')
+                                ->whereKey($data['group_id'])
+                                ->where('academic_session_id', $sessionIds->first())
+                                ->where('period', $period)
+                                ->first();
+
+                            if ($group === null) {
+                                throw ValidationException::withMessages([
+                                    'group_id' => 'Choose a group that matches the selected students’ session and timetable.',
+                                ]);
+                            }
+
+                            $actor = auth()->user();
+                            if ($actor === null) {
+                                throw ValidationException::withMessages(['group_id' => 'Your staff session expired. Sign in and try again.']);
+                            }
+
+                            try {
+                                DB::transaction(function () use ($records, $group, $actor, $data, $allocation): void {
+                                    foreach ($records as $record) {
+                                        $allocation->manuallyAllocate(
+                                            $record,
+                                            (int) $group->trade_id,
+                                            (int) $group->id,
+                                            $actor,
+                                            $data['reason'],
+                                        );
+                                    }
+                                }, 3);
+                            } catch (ValidationException $exception) {
+                                throw ValidationException::withMessages([
+                                    'group_id' => collect($exception->errors())->flatten()->first() ?? 'The selected students could not all be assigned to this group.',
+                                ]);
+                            }
+
+                            Notification::make()
+                                ->success()
+                                ->title('Applications assigned to group')
+                                ->body($records->count().' applications were assigned to '.$group->trade->name.', Group '.$group->code.'.')
+                                ->send();
+                        }),
+                ]),
+            ]);
     }
 }

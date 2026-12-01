@@ -87,6 +87,7 @@ class StudentAuthController extends Controller
 
         try {
             $profile = $registrationPortal->findStudentByMatricNumber($student->matric_no);
+
             $academicSession = $registrationPortal->currentAcademicSession();
             $isEligible = $profile !== null
                 && $profile['account_id'] === $student->registration_account_id

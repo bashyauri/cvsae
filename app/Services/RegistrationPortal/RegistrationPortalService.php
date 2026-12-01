@@ -66,11 +66,33 @@ class RegistrationPortalService
             'department_name' => $account->department_name,
             'level' => $account->level,
             'sex' => $account->gender,
-            'date_of_birth' => $account->d_birth,
+            'date_of_birth' => $this->normalizeDateOfBirth($account->d_birth),
             'phone_number' => (string) $account->p_number,
             'email' => $account->email,
             'passport_filename' => $account->filename,
         ];
+    }
+
+    public function normalizeDateOfBirth(?string $dateOfBirth): ?string
+    {
+        $dateOfBirth = trim((string) $dateOfBirth);
+
+        if ($dateOfBirth === '') {
+            return null;
+        }
+
+        foreach (['!Y-m-d' => 'Y-m-d', '!d-m-Y' => 'd-m-Y'] as $format => $expectedFormat) {
+            $date = \DateTimeImmutable::createFromFormat($format, $dateOfBirth);
+            $errors = \DateTimeImmutable::getLastErrors();
+
+            if ($date !== false
+                && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
+                && $date->format($expectedFormat) === $dateOfBirth) {
+                return $date->format('Y-m-d');
+            }
+        }
+
+        return null;
     }
 
     public function currentAcademicSession(): ?string
