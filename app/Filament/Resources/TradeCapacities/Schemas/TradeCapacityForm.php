@@ -28,7 +28,7 @@ class TradeCapacityForm
                     ->integer()
                     ->minValue(1)
                     ->maxValue(65535)
-                    ->helperText('Initial capacity is 200. Any change is recorded in the audit history.'),
+                    ->helperText('This is the total seat limit for the trade. Student availability is also limited by timetable group capacity. Check “Places left by timetable” in the Trade Capacities list and adjust groups under Trade Groups. Any change is recorded in the audit history.'),
                 Textarea::make('reason')
                     ->label('Change reason')
                     ->maxLength(500)
