@@ -80,6 +80,11 @@ class CvsaeApplicationController extends Controller
             return redirect()->route('student.portal');
         }
 
+        $registrationPassportFilename = $context['profile']['passport_filename'];
+        if ($application->passport_filename !== $registrationPassportFilename) {
+            $application->update(['passport_filename' => $registrationPassportFilename]);
+        }
+
         $dateOfBirth = $registrationPortal->normalizeDateOfBirth($application->date_of_birth)
             ?? $context['profile']['date_of_birth'];
         $trades = Trade::query()->where('is_active', true)->orderBy('name')->get();
@@ -100,7 +105,7 @@ class CvsaeApplicationController extends Controller
         $openOffer = $application->waitlistEntries()->where('status', 'offered')->first();
         $uploadedPhotoAvailable = $application->uploaded_passport_path !== null
             && Storage::disk('local')->exists($application->uploaded_passport_path);
-        $portalPhotoAvailable = $registrationPortal->passportPhotoPath($application->passport_filename) !== null;
+        $portalPhotoAvailable = $registrationPortal->passportPhotoPath($registrationPassportFilename) !== null;
         $photoAvailable = $uploadedPhotoAvailable || $portalPhotoAvailable;
 
         return view('student.application', [
