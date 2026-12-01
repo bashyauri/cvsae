@@ -5,8 +5,8 @@ Use this guide to sign in, check your eligibility, and submit or manage your CVS
 ## Before you start
 
 - You must already have an account in the student registration portal. CVSAE does not create registration accounts.
-- Your registration account must use your official matric number, not a phone number entered as the matric number. If it is wrong, ask the Registration Office or CIT to correct it first.
-- A successful **Registration Fees** payment for the active academic session must be recorded on your student account. The portal checks this against the registration system. If you paid but CVSAE says you are not eligible, contact the Registration Office to check your record.
+- Your registration account must use your official matric number, not a phone number entered as the matric number. If it is wrong, ask CIT to correct it first.
+- A successful **Registration Fees** payment for the active academic session must be recorded on your student account. The portal checks this against the registration system. If you paid but CVSAE says you are not eligible, contact CIT to check your record.
 - Check that your phone number and passport photograph in the registration portal are current. Update your phone through the registration portal, or contact CIT if you cannot access it.
 
 ## 1. Sign in
@@ -23,16 +23,17 @@ If you changed your CVSAE password before, use that password instead. There is n
 After signing in, the dashboard shows whether your Registration Fees payment for the active session has been verified.
 
 - If it says you are eligible, select **Start CVSAE application**.
-- If payment is missing or cannot be checked, you cannot submit an application yet. If you have paid, contact the Registration Office; if the portal could not check payment, try again later or contact that office.
-- If your account has a phone number where a matric number should be, contact the Registration Office or CIT to correct the registration record.
+- If payment is missing or cannot be checked, you cannot submit an application yet. If you have paid, contact CIT; if the portal could not check payment, try again later or contact CIT.
+- If your account has a phone number where a matric number should be, contact CIT to correct the registration record.
 
 ## 3. Complete the application
 
-Review every field before submission. The matric number and phone number come from your registration record. Other details include your names, department, level, sex, date of birth, application category, and programme. The level is preselected from your registration record; change it if needed.
+Review every field before submission. Your name, department, level, sex, date of birth, and phone number come from your registration record. Check that they are correct. If your date of birth is blank or incorrect, contact CIT to correct your registration record. The level is preselected; change it if needed.
 
 Choose the application category that applies to you:
 
 - **ND, HND, NCE** — provide a carry-over trade if applicable.
+- **Ordinary Diploma (DP)** — provide a carry-over trade if applicable.
 - **Spillover** — no carry-over trade is requested.
 
 Select **Regular** or **Evening** for your programme. CVSAE classes run at the opposite time:
@@ -46,13 +47,13 @@ Each group meets on its corresponding weekday: A/F Monday, B/G Tuesday, C/H Wedn
 
 ### Choose a trade
 
-Choose one trade and review the places shown. The total remaining places and the places available for your timetable may differ because of the programme-to-time mapping.
+Choose your first-choice trade and review the places shown. Total places are shared across the trade's groups. The places for your timetable only count the five groups available to your programme: Regular students use F-J, and Evening students use A-E.
 
-If your chosen trade has no eligible place, choose another available trade when prompted, or choose an optional waitlist trade. A waitlist is only used if neither your chosen trade nor your selected alternative can be assigned. It is not an automatic second trade choice. If no alternative is suitable and you do not want a waitlist, contact the CVSAE office before submitting.
+You may also choose an optional alternative trade. It is used only if your first choice has no place for your timetable. A waitlist trade is only used if neither your first choice nor your alternative can be assigned. It is not another automatic trade choice. If no alternative is suitable and you do not want a waitlist, contact the CVSAE office before submitting.
 
 ### Passport photo and acknowledgement
 
-CVSAE uses a usable passport photo already on your registration account. If none is available, you can upload a clear JPG or PNG image, up to 2 MB (at least 150 × 150 pixels). The photo is private and is used for your application.
+CVSAE uses a usable passport photo already on your registration account. Check that your photo appears on the application. If it does not appear, upload a clear JPG or PNG image, up to 2 MB (at least 150 x 150 pixels), using the upload field. The photo is private and is used for your application.
 
 Tick the acknowledgement only after checking that the information is correct, then select **Submit application**. Your acknowledgement and submission time are recorded. You can submit one application per active session.
 
@@ -71,4 +72,4 @@ The dashboard is the source for your application status and allocation. Keep you
 
 On the dashboard, open **Change password**. Enter your current password and a new password of at least 10 characters, then confirm it. You may keep using your registered phone number as your password, but changing it is recommended.
 
-For a changed phone number, account mismatch, payment-record issue, lost access, or technical problem, contact CIT or the Registration Office. Staff may need to verify your identity before changing account details or resetting access. Never send your password to staff or include it in an enquiry.
+For a changed phone number, account mismatch, payment-record issue, lost access, or technical problem, contact CIT. Staff may need to verify your identity before changing account details or resetting access. Never send your password to staff or include it in an enquiry.

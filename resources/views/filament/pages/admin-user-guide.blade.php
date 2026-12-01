@@ -23,11 +23,22 @@
             <x-filament::section heading="Reviewing a candidate">
                 <ol class="list-decimal space-y-2 pl-5 text-sm">
                     <li>Open <strong>CVSAE Applications</strong> and search by reference, matric number, or name.</li>
-                    <li>Check application type: ND/HND/NCE, Diploma (DP), or Spillover.</li>
+                    <li>Check application type: ND/HND/NCE, Ordinary Diploma (DP), or Spillover.</li>
                     <li>Review the candidate's department, programme, fee status, selected trade, and photo.</li>
+                    <li>Use the <strong>Group assignment</strong> column to see whether the candidate has a group, is waitlisted, has an offer pending, or needs assignment.</li>
                     <li>Record coordinator verification only after checking the candidate's details.</li>
                     <li>Allocate a compatible trade and group, including a reason for staff allocation or reassignment.</li>
                 </ol>
+            </x-filament::section>
+
+            <x-filament::section heading="Find and group unassigned candidates">
+                <ol class="list-decimal space-y-2 pl-5 text-sm">
+                    <li>In <strong>CVSAE Applications</strong>, filter by department, academic session, and programme.</li>
+                    <li>Set <strong>Group assignment</strong> to <strong>No group assigned</strong>. The table shows the matching candidates.</li>
+                    <li>Select candidates from one session and one programme, then choose <strong>Assign selected to one group</strong>.</li>
+                    <li>Choose the destination trade and group, enter a reason, and confirm. The group must have enough places for everyone selected.</li>
+                </ol>
+                <p class="mt-3 text-sm">Regular candidates attend evening groups F-J. Evening candidates attend morning groups A-E. If a department has both programmes, assign them in separate batches.</p>
             </x-filament::section>
 
             <x-filament::section heading="Creating a candidate report">
@@ -47,7 +58,10 @@
 
             <x-filament::section heading="Capacity and timetable rules">
                 <ul class="list-disc space-y-2 pl-5 text-sm">
-                    <li>Trade and group capacities are controlled separately for each academic session.</li>
+                    <li>The trade capacity is the total seats across its ten groups. The Trade Capacities list also shows places left for Regular and Evening timetables.</li>
+                    <li>When changing a trade's total capacity, review the group distribution preview before saving. Existing group sizes stay as they are when the total is unchanged.</li>
+                    <li>Use <strong>Redistribute groups evenly</strong> only when you want to spread the current total across A-J again. Existing allocations and active offers are preserved.</li>
+                    <li>Admins can also adjust one group's capacity under <strong>Trade Groups</strong>, as long as the total group seats do not exceed the trade capacity.</li>
                     <li>Do not reduce capacity below the number of existing allocations.</li>
                     <li>Regular students use eligible evening groups F-J; Evening students use morning groups A-E.</li>
                     <li>Manual allocation must use an eligible group and must record an audit reason.</li>
@@ -60,7 +74,7 @@
                     <li>Review correction requests before changing a submitted application.</li>
                     <li>Verify a student's identity before any staff-assisted password reset.</li>
                     <li>Record the reason for a password reset. Never ask for, reveal, or display the existing password.</li>
-                    <li>Refer unsupported institutional-record changes to the Registration Office or CIT.</li>
+                    <li>Refer unsupported institutional-record changes to CIT.</li>
                 </ol>
             </x-filament::section>
 
