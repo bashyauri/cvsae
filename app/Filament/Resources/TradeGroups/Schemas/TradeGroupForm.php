@@ -40,7 +40,7 @@ class TradeGroupForm
                     ->minValue(0)
                     ->maxValue(65535)
                     ->default(20)
-                    ->helperText('Seats in this group only. Groups A–E are morning groups for Evening students; F–J are evening groups for Regular students. The places shown to applicants depend on the total capacity of their five eligible groups and remaining trade capacity.'),
+                    ->helperText('Seats in this group only. Groups A–E are morning groups for Evening students; F–J are evening groups for Regular students. Custom group sizes stay as they are when the trade total is unchanged. Changing that total or using “Redistribute groups evenly” will rebalance all ten groups.'),
             ]);
     }
 }

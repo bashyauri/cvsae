@@ -5,6 +5,9 @@ namespace App\Filament\Resources\TradeCapacities\Pages;
 use App\Filament\Resources\TradeCapacities\TradeCapacityResource;
 use App\Models\TradeWaitlistEntry;
 use App\Services\Cvsae\TradeAllocationService;
+use App\Services\Cvsae\TradeGroupCapacityDistributor;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +20,29 @@ class EditTradeCapacity extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('redistributeGroups')
+                ->label('Redistribute groups evenly')
+                ->color('gray')
+                ->authorize(fn (): bool => auth()->user()?->can('Update:TradeCapacity') ?? false)
+                ->requiresConfirmation()
+                ->modalDescription('This will spread the current trade capacity across Groups A–J as evenly as possible. Existing allocations and active seat offers will be preserved; manual group size adjustments may change.')
+                ->action(function (): void {
+                    $capacity = $this->getRecord();
+
+                    DB::transaction(function () use ($capacity): void {
+                        app(TradeGroupCapacityDistributor::class)->distribute(
+                            (int) $capacity->academic_session_id,
+                            (int) $capacity->trade_id,
+                            (int) $capacity->capacity,
+                        );
+                    });
+
+                    Notification::make()
+                        ->success()
+                        ->title('Group capacities redistributed')
+                        ->body('The seat totals were balanced across Groups A–J while preserving occupied and offered seats.')
+                        ->send();
+                }),
         ];
     }
 
@@ -29,16 +55,6 @@ class EditTradeCapacity extends EditRecord
             $capacity = $record->newQuery()->lockForUpdate()->findOrFail($record->getKey());
             $oldCapacity = (int) $capacity->capacity;
             $newCapacity = (int) $data['capacity'];
-
-            $groupCapacity = $capacity->trade->groups()
-                ->where('academic_session_id', $capacity->academic_session_id)
-                ->sum('capacity');
-
-            if ($newCapacity < $groupCapacity) {
-                throw ValidationException::withMessages([
-                    'data.capacity' => "Trade capacity cannot be lower than the {$groupCapacity} seats configured across its timetable groups.",
-                ]);
-            }
 
             if ($newCapacity < $oldCapacity) {
                 $allocatedCount = $capacity->trade->applications()
@@ -64,6 +80,12 @@ class EditTradeCapacity extends EditRecord
             $capacity->save();
 
             if ($newCapacity !== $oldCapacity) {
+                app(TradeGroupCapacityDistributor::class)->distribute(
+                    (int) $capacity->academic_session_id,
+                    (int) $capacity->trade_id,
+                    $newCapacity,
+                );
+
                 $capacity->changes()->create([
                     'changed_by' => auth()->id(),
                     'old_capacity' => $oldCapacity,

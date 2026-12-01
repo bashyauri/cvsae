@@ -17,6 +17,7 @@ use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -48,6 +49,24 @@ class CvsaeApplicationsTable
                 }),
                 TextColumn::make('allocatedTrade.name')->label('Allocated trade'),
                 TextColumn::make('tradeGroup.code')->label('Group'),
+                TextColumn::make('group_assignment')
+                    ->label('Group assignment')
+                    ->state(fn (CvsaeApplication $record): string => match (true) {
+                        $record->allocated_at !== null && $record->trade_group_id !== null => 'Assigned to group',
+                        $record->status === 'seat_offered' => 'Offer sent — awaiting response',
+                        $record->status === 'waitlisted' => 'Waitlisted — no group yet',
+                        $record->status === 'waitlist_declined' => 'Offer declined — no group',
+                        $record->status === 'draft' => 'Draft — not submitted',
+                        $record->status === 'withdrawn' => 'Withdrawn — allocation released',
+                        default => 'Needs group assignment',
+                    })
+                    ->badge()
+                    ->color(fn (string $state): string => match (true) {
+                        $state === 'Assigned to group' => 'success',
+                        str_starts_with($state, 'Waitlisted') || str_starts_with($state, 'Offer sent') => 'warning',
+                        str_starts_with($state, 'Offer declined') || str_starts_with($state, 'Needs group') => 'danger',
+                        default => 'gray',
+                    }),
                 TextColumn::make('payment_check')
                     ->label('Registration fee')
                     ->state(function (CvsaeApplication $record): string {
@@ -106,11 +125,27 @@ class CvsaeApplicationsTable
                     ->preload(),
                 SelectFilter::make('status')->options([
                     'draft' => 'Draft',
+                    'submitted' => 'Submitted',
                     'allocated' => 'Allocated',
                     'waitlisted' => 'Waitlisted',
                     'seat_offered' => 'Seat offered',
                     'waitlist_declined' => 'Offer declined',
+                    'withdrawn' => 'Withdrawn',
                 ]),
+                TernaryFilter::make('has_group_assignment')
+                    ->label('Group assignment')
+                    ->placeholder('All applications')
+                    ->trueLabel('Assigned to a group')
+                    ->falseLabel('No group assigned')
+                    ->queries(
+                        true: fn (Builder $query): Builder => $query
+                            ->whereNotNull('allocated_at')
+                            ->whereNotNull('trade_group_id'),
+                        false: fn (Builder $query): Builder => $query->where(fn (Builder $query): Builder => $query
+                            ->whereNull('allocated_at')
+                            ->orWhereNull('trade_group_id')),
+                        blank: fn (Builder $query): Builder => $query,
+                    ),
                 SelectFilter::make('application_type')->options(CvsaeApplication::APPLICATION_TYPES),
                 SelectFilter::make('student_programme')
                     ->label('Programme')
