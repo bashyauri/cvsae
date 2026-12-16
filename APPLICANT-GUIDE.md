@@ -1,4 +1,5 @@
-# CVSAE student applicant guide
+# Centre for Vocational Skills Acquisition and Entrepreneurship (CVSAE)
+# Student Applicant Guide
 
 Use this guide to sign in, check your eligibility, and submit or manage your CVSAE application.
 

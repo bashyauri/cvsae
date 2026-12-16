@@ -13,7 +13,7 @@
             <img src="{{ asset('images/wufpb-logo.png') }}" alt="Waziri Umaru Federal Polytechnic logo" class="h-16 w-auto object-contain">
             <div class="min-w-0 flex-1">
                 <p class="text-sm font-semibold uppercase tracking-[0.14em] text-primary">Waziri Umaru Federal Polytechnic</p>
-                <p class="text-sm text-base-content/70">Centre for Vocational Skills Acquisition and Entrepreneurship</p>
+                <p class="text-sm text-base-content/70">Centre for Vocational Skills Acquisition and Entrepreneurship (CVSAE)</p>
             </div>
             <a class="btn btn-outline btn-sm ml-auto" href="{{ route('student.guide.download') }}">Download applicant guide (PDF)</a>
         </div>
