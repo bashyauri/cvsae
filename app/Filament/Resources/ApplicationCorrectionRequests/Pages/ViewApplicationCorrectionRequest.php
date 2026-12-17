@@ -17,6 +17,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Grid;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ViewApplicationCorrectionRequest extends ViewRecord
@@ -27,7 +28,7 @@ class ViewApplicationCorrectionRequest extends ViewRecord
     {
         return [
             Action::make('approveAndReallocate')
-                ->label('Approve & reallocate')
+                ->label('Approve & apply correction')
                 ->color('success')
                 ->icon('heroicon-o-check-circle')
                 ->authorize(fn (): bool => auth()->user()->can('Update:ApplicationCorrectionRequest')
@@ -35,7 +36,7 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                 ->visible(fn (): bool => $this->record->status === 'pending'
                     && $this->record->application?->allocated_at !== null)
                 ->modalWidth('2xl')
-                ->modalDescription('Choose the revised trade and timetable group. Capacity and programme eligibility are checked again when you apply the change.')
+                ->modalDescription('Review the programme and application type, then choose an eligible trade and timetable group. The timetable mapping and seat capacity are checked when you apply the correction.')
                 ->schema([
                     Grid::make(['default' => 1, 'md' => 2])
                         ->schema([
@@ -51,6 +52,28 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                                 ->disabled()
                                 ->dehydrated(false)
                                 ->columnSpanFull(),
+                            Select::make('student_programme')
+                                ->label('Student programme')
+                                ->options(['regular' => 'Regular', 'evening' => 'Evening'])
+                                ->default(fn (): string => $this->record->application->student_programme)
+                                ->live()
+                                ->afterStateUpdated(function (callable $set, callable $get): void {
+                                    $set('group_id', null);
+                                    $set('cvsae_timetable', $this->timetableLabel($get('student_programme')));
+                                })
+                                ->rules(['required', Rule::in(['regular', 'evening'])]),
+                            Select::make('application_type')
+                                ->label('Application type')
+                                ->options(CvsaeApplication::APPLICATION_TYPES)
+                                ->default(fn (): string => $this->record->application->application_type)
+                                ->required()
+                                ->rules(['required', Rule::in(array_keys(CvsaeApplication::APPLICATION_TYPES))]),
+                            TextInput::make('cvsae_timetable')
+                                ->label('CVSAE class time and eligible groups')
+                                ->default(fn (): string => $this->timetableLabel($this->record->application->student_programme))
+                                ->disabled()
+                                ->dehydrated(false)
+                                ->columnSpanFull(),
                             Select::make('trade_id')
                                 ->label('New trade')
                                 ->default(fn (): int => (int) $this->record->application->allocated_trade_id)
@@ -63,10 +86,11 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                                 ->required(),
                             Select::make('group_id')
                                 ->label('New timetable group')
-                                ->options(fn (callable $get): array => $this->groupOptions($get('trade_id')))
+                                ->default(fn (): int => (int) $this->record->application->trade_group_id)
+                                ->options(fn (callable $get): array => $this->groupOptions($get('trade_id'), $get('student_programme')))
                                 ->searchable()
                                 ->required()
-                                ->helperText("Only groups with places that match the student's Regular or Evening programme are listed. Choose another trade if none appear."),
+                                ->helperText(fn (callable $get): string => $this->timetableLabel($get('student_programme')).'. Choose another trade or programme if no groups appear.'),
                             Textarea::make('reason')
                                 ->label('Reason for the change')
                                 ->default(fn (): string => trim($this->record->requested_correction))
@@ -101,18 +125,61 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                             ]);
                         }
 
-                        $allocation->manuallyAllocate(
-                            $application,
-                            (int) $data['trade_id'],
-                            (int) $data['group_id'],
-                            $actor,
-                            $data['reason'],
-                        );
+                        $oldProgramme = $application->student_programme;
+                        $oldApplicationType = $application->application_type;
+                        $oldTradeId = (int) $application->allocated_trade_id;
+                        $oldGroupId = (int) $application->trade_group_id;
+                        $newProgramme = $data['student_programme'];
+                        $newApplicationType = $data['application_type'];
+                        $newTradeId = (int) $data['trade_id'];
+                        $newGroupId = (int) $data['group_id'];
+                        $auditNotes = trim($data['reason']);
+                        $changes = [];
+
+                        if ($oldProgramme !== $newProgramme) {
+                            $changes[] = 'Programme changed from '.ucfirst($oldProgramme).' to '.ucfirst($newProgramme);
+                        }
+
+                        if ($oldApplicationType !== $newApplicationType) {
+                            $changes[] = 'Application type changed from '
+                                .(CvsaeApplication::APPLICATION_TYPES[$oldApplicationType] ?? $oldApplicationType)
+                                .' to '
+                                .(CvsaeApplication::APPLICATION_TYPES[$newApplicationType] ?? $newApplicationType);
+                        }
+
+                        if ($oldApplicationType !== 'spillover'
+                            && $newApplicationType === 'spillover'
+                            && $application->carry_over_trade !== null) {
+                            $changes[] = 'Carry-over trade cleared for Spillover';
+                            $application->carry_over_trade = null;
+                        }
+
+                        if ($changes !== []) {
+                            $auditNotes .= "\n".implode('. ', $changes).'.';
+                        }
+
+                        $application->student_programme = $newProgramme;
+                        $application->application_type = $newApplicationType;
+                        $application->save();
+
+                        $allocationChanged = $oldProgramme !== $newProgramme
+                            || $oldTradeId !== $newTradeId
+                            || $oldGroupId !== $newGroupId;
+
+                        if ($allocationChanged) {
+                            $allocation->manuallyAllocate(
+                                $application,
+                                $newTradeId,
+                                $newGroupId,
+                                $actor,
+                                $auditNotes,
+                            );
+                        }
 
                         $request->update([
                             'status' => 'approved',
                             'reviewed_by' => $actor->id,
-                            'reviewer_notes' => $data['reason'],
+                            'reviewer_notes' => $auditNotes,
                             'reviewed_at' => now(),
                         ]);
                     }, 3);
@@ -123,7 +190,7 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                     Notification::make()
                         ->success()
                         ->title('Correction applied')
-                        ->body('The allocation was updated and the request was marked approved.')
+                        ->body('The correction was applied and the request was marked approved.')
                         ->send();
                 }),
             Action::make('rejectRequest')
@@ -202,14 +269,14 @@ class ViewApplicationCorrectionRequest extends ViewRecord
     }
 
     /** @return array<int, string> */
-    private function groupOptions(mixed $tradeId): array
+    private function groupOptions(mixed $tradeId, mixed $programme): array
     {
-        if (! is_numeric($tradeId)) {
+        if (! is_numeric($tradeId) || ! in_array($programme, ['regular', 'evening'], true)) {
             return [];
         }
 
         $application = $this->record->application;
-        $period = $application->student_programme === 'regular' ? 'evening' : 'morning';
+        $period = $programme === 'regular' ? 'evening' : 'morning';
 
         return TradeGroup::query()
             ->where('academic_session_id', $application->academic_session_id)
@@ -218,10 +285,6 @@ class ViewApplicationCorrectionRequest extends ViewRecord
             ->orderBy('code')
             ->get()
             ->mapWithKeys(function (TradeGroup $group) use ($application): array {
-                if ((int) $group->getKey() === (int) $application->trade_group_id) {
-                    return [];
-                }
-
                 $allocated = CvsaeApplication::query()
                     ->where('trade_group_id', $group->getKey())
                     ->whereNotNull('allocated_at')
@@ -238,6 +301,13 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                     : [];
             })
             ->all();
+    }
+
+    private function timetableLabel(?string $programme): string
+    {
+        return $programme === 'evening'
+            ? 'Morning CVSAE classes, 10:00 am-12:00 pm; Groups A-E'
+            : 'Evening CVSAE classes, 4:00-6:00 pm; Groups F-J';
     }
 
     private function currentAllocationLabel(): string
