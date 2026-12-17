@@ -66,12 +66,34 @@
                     <p><span class="font-medium">Trade:</span> {{ $application->allocatedTrade?->name }}</p>
                     <p><span class="font-medium">Group:</span> {{ $application->tradeGroup?->code }} — {{ $application->tradeGroup?->day_of_week }}, {{ ucfirst($application->tradeGroup?->period ?? '') }}</p>
                 </div>
+                @if ($correctionRequest)
+                    <div role="status" class="mt-4 rounded-lg border border-base-300 bg-base-200/60 p-4 text-sm">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-semibold">Correction request</h3>
+                            <span @class([
+                                'badge',
+                                'badge-warning' => $correctionRequest->status === 'pending',
+                                'badge-success' => $correctionRequest->status === 'approved',
+                                'badge-error' => $correctionRequest->status === 'rejected',
+                            ])>{{ str($correctionRequest->status)->title() }}</span>
+                        </div>
+                        <p class="mt-2 whitespace-pre-line break-words">{{ $correctionRequest->requested_correction }}</p>
+                        @if ($correctionRequest->status === 'pending')
+                            <p class="mt-2 text-base-content/70">Your request is awaiting staff review.</p>
+                        @elseif ($correctionRequest->status === 'approved')
+                            <p class="mt-2 text-success">Your request was approved and the correction was applied.</p>
+                        @elseif ($correctionRequest->status === 'rejected')
+                            <p class="mt-2 text-error">Your request was not approved.</p>
+                        @endif
+                        @if ($correctionRequest->status !== 'pending' && $correctionRequest->reviewer_notes)
+                            <p class="mt-2 whitespace-pre-line break-words"><span class="font-medium">Staff note:</span> {{ $correctionRequest->reviewer_notes }}</p>
+                        @endif
+                    </div>
+                @endif
                 <div class="mt-5 flex flex-wrap gap-3">
                     <a class="btn btn-outline btn-sm" href="{{ route('student.application.print', $application->id) }}">Print form</a>
                     @if (! $pendingCorrection)
                         <a class="btn btn-ghost btn-sm" href="{{ route('student.application.correction', $application->id) }}">Request a correction</a>
-                    @else
-                        <span class="self-center text-xs text-base-content/65">Your correction request is awaiting staff review.</span>
                     @endif
                 </div>
             @elseif ($offer)

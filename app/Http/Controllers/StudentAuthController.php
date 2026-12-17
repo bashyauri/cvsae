@@ -114,7 +114,9 @@ class StudentAuthController extends Controller
         }
 
         $offer = $application?->waitlistEntries->firstWhere('status', 'offered');
-        $pendingCorrection = $application?->correctionRequests->contains('status', 'pending') ?? false;
+        $correctionRequests = $application?->correctionRequests->sortByDesc('submitted_at') ?? collect();
+        $correctionRequest = $correctionRequests->first();
+        $pendingCorrection = $correctionRequests->contains('status', 'pending');
 
         return view('student.portal', [
             'profile' => $profile,
@@ -123,6 +125,7 @@ class StudentAuthController extends Controller
             'eligibilityUnavailable' => $eligibilityUnavailable,
             'application' => $application,
             'offer' => $offer,
+            'correctionRequest' => $correctionRequest,
             'pendingCorrection' => $pendingCorrection,
         ]);
     }

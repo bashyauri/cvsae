@@ -36,6 +36,9 @@ class ApplicationCorrectionRequestInfolist
                 TextEntry::make('application.application_type')
                     ->label('Application type')
                     ->formatStateUsing(fn (?string $state): string => CvsaeApplication::APPLICATION_TYPES[$state ?? ''] ?? $state ?? '-'),
+                TextEntry::make('application.carry_over_trade')
+                    ->label('Carry-over trade')
+                    ->placeholder('None'),
                 TextEntry::make('application.allocatedTrade.name')
                     ->label('Current allocated trade')
                     ->placeholder('Not allocated'),

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ApplicationCorrectionRequests\Pages;
 use App\Filament\Resources\ApplicationCorrectionRequests\ApplicationCorrectionRequestResource;
 use App\Models\ApplicationCorrectionRequest;
 use App\Models\CvsaeApplication;
+use App\Models\Trade;
 use App\Models\TradeCapacity;
 use App\Models\TradeGroup;
 use App\Models\TradeWaitlistEntry;
@@ -36,7 +37,7 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                 ->visible(fn (): bool => $this->record->status === 'pending'
                     && $this->record->application?->allocated_at !== null)
                 ->modalWidth('2xl')
-                ->modalDescription('Review the programme and application type, then choose an eligible trade and timetable group. The timetable mapping and seat capacity are checked when you apply the correction.')
+                ->modalDescription('Correct the programme, application type, or carry-over trade, then choose the eligible trade and group. Timetable rules and capacity are checked when you apply the correction.')
                 ->schema([
                     Grid::make(['default' => 1, 'md' => 2])
                         ->schema([
@@ -66,8 +67,19 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                                 ->label('Application type')
                                 ->options(CvsaeApplication::APPLICATION_TYPES)
                                 ->default(fn (): string => $this->record->application->application_type)
+                                ->live()
                                 ->required()
                                 ->rules(['required', Rule::in(array_keys(CvsaeApplication::APPLICATION_TYPES))]),
+                            Select::make('carry_over_trade')
+                                ->label('Carry-over trade')
+                                ->options(fn (): array => $this->carryOverTradeOptions())
+                                ->default(fn (): string => $this->record->application->carry_over_trade ?? '__none__')
+                                ->placeholder('Select carry-over trade')
+                                ->nullable()
+                                ->rules(['nullable', 'string', 'max:100'])
+                                ->searchable()
+                                ->visible(fn (callable $get): bool => $get('application_type') !== 'spillover')
+                                ->helperText('Leave this blank to remove the carry-over trade.'),
                             TextInput::make('cvsae_timetable')
                                 ->label('CVSAE class time and eligible groups')
                                 ->default(fn (): string => $this->timetableLabel($this->record->application->student_programme))
@@ -127,14 +139,26 @@ class ViewApplicationCorrectionRequest extends ViewRecord
 
                         $oldProgramme = $application->student_programme;
                         $oldApplicationType = $application->application_type;
+                        $oldCarryOverTrade = $application->carry_over_trade;
                         $oldTradeId = (int) $application->allocated_trade_id;
                         $oldGroupId = (int) $application->trade_group_id;
                         $newProgramme = $data['student_programme'];
                         $newApplicationType = $data['application_type'];
+                        $newCarryOverTrade = $newApplicationType === 'spillover' || ($data['carry_over_trade'] ?? null) === '__none__'
+                            ? null
+                            : ($data['carry_over_trade'] ?? null);
                         $newTradeId = (int) $data['trade_id'];
                         $newGroupId = (int) $data['group_id'];
                         $auditNotes = trim($data['reason']);
                         $changes = [];
+
+                        if ($newCarryOverTrade !== null
+                            && $newCarryOverTrade !== $oldCarryOverTrade
+                            && ! Trade::query()->where('name', $newCarryOverTrade)->where('is_active', true)->exists()) {
+                            throw ValidationException::withMessages([
+                                'carry_over_trade' => 'Choose an active trade or clear the carry-over trade.',
+                            ]);
+                        }
 
                         if ($oldProgramme !== $newProgramme) {
                             $changes[] = 'Programme changed from '.ucfirst($oldProgramme).' to '.ucfirst($newProgramme);
@@ -147,11 +171,10 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                                 .(CvsaeApplication::APPLICATION_TYPES[$newApplicationType] ?? $newApplicationType);
                         }
 
-                        if ($oldApplicationType !== 'spillover'
-                            && $newApplicationType === 'spillover'
-                            && $application->carry_over_trade !== null) {
-                            $changes[] = 'Carry-over trade cleared for Spillover';
-                            $application->carry_over_trade = null;
+                        if ($oldCarryOverTrade !== $newCarryOverTrade) {
+                            $changes[] = $newCarryOverTrade === null
+                                ? "Carry-over trade removed (was {$oldCarryOverTrade})"
+                                : 'Carry-over trade changed from '.($oldCarryOverTrade ?? 'none').' to '.$newCarryOverTrade;
                         }
 
                         if ($changes !== []) {
@@ -160,6 +183,7 @@ class ViewApplicationCorrectionRequest extends ViewRecord
 
                         $application->student_programme = $newProgramme;
                         $application->application_type = $newApplicationType;
+                        $application->carry_over_trade = $newCarryOverTrade;
                         $application->save();
 
                         $allocationChanged = $oldProgramme !== $newProgramme
@@ -266,6 +290,22 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                     : [];
             })
             ->all();
+    }
+
+    /** @return array<string, string> */
+    private function carryOverTradeOptions(): array
+    {
+        $options = Trade::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->pluck('name', 'name');
+        $currentValue = $this->record->application->carry_over_trade;
+
+        if ($currentValue !== null && ! $options->has($currentValue)) {
+            $options->put($currentValue, $currentValue.' (current)');
+        }
+
+        return ['__none__' => 'No carry-over trade'] + $options->all();
     }
 
     /** @return array<int, string> */
