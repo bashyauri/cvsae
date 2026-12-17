@@ -3,8 +3,21 @@
 namespace App\Filament\Resources\ApplicationCorrectionRequests\Pages;
 
 use App\Filament\Resources\ApplicationCorrectionRequests\ApplicationCorrectionRequestResource;
-use Filament\Actions\EditAction;
+use App\Models\ApplicationCorrectionRequest;
+use App\Models\CvsaeApplication;
+use App\Models\TradeCapacity;
+use App\Models\TradeGroup;
+use App\Models\TradeWaitlistEntry;
+use App\Services\Cvsae\TradeAllocationService;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Grid;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ViewApplicationCorrectionRequest extends ViewRecord
 {
@@ -13,7 +26,229 @@ class ViewApplicationCorrectionRequest extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            EditAction::make(),
+            Action::make('approveAndReallocate')
+                ->label('Approve & reallocate')
+                ->color('success')
+                ->icon('heroicon-o-check-circle')
+                ->authorize(fn (): bool => auth()->user()->can('Update:ApplicationCorrectionRequest')
+                    && auth()->user()->can('Update:CvsaeApplication'))
+                ->visible(fn (): bool => $this->record->status === 'pending'
+                    && $this->record->application?->allocated_at !== null)
+                ->modalWidth('2xl')
+                ->modalDescription('Choose the revised trade and timetable group. Capacity and programme eligibility are checked again when you apply the change.')
+                ->schema([
+                    Grid::make(['default' => 1, 'md' => 2])
+                        ->schema([
+                            TextInput::make('student')
+                                ->label('Student')
+                                ->default(fn (): string => trim($this->record->application->matric_no.' - '.$this->record->application->surname.' '.$this->record->application->other_names))
+                                ->disabled()
+                                ->dehydrated(false)
+                                ->columnSpanFull(),
+                            TextInput::make('current_allocation')
+                                ->label('Current allocation')
+                                ->default(fn (): string => $this->currentAllocationLabel())
+                                ->disabled()
+                                ->dehydrated(false)
+                                ->columnSpanFull(),
+                            Select::make('trade_id')
+                                ->label('New trade')
+                                ->default(fn (): int => (int) $this->record->application->allocated_trade_id)
+                                ->options(fn (): array => $this->tradeOptions())
+                                ->searchable()
+                                ->live()
+                                ->afterStateUpdated(function (callable $set): void {
+                                    $set('group_id', null);
+                                })
+                                ->required(),
+                            Select::make('group_id')
+                                ->label('New timetable group')
+                                ->options(fn (callable $get): array => $this->groupOptions($get('trade_id')))
+                                ->searchable()
+                                ->required()
+                                ->helperText("Only groups with places that match the student's Regular or Evening programme are listed. Choose another trade if none appear."),
+                            Textarea::make('reason')
+                                ->label('Reason for the change')
+                                ->default(fn (): string => trim($this->record->requested_correction))
+                                ->required()
+                                ->minLength(10)
+                                ->maxLength(2000)
+                                ->columnSpanFull(),
+                        ]),
+                ])
+                ->action(function (array $data, TradeAllocationService $allocation): void {
+                    $requestId = (int) $this->record->getKey();
+                    $actor = auth()->user();
+
+                    DB::transaction(function () use ($requestId, $data, $allocation, $actor): void {
+                        $request = ApplicationCorrectionRequest::query()
+                            ->lockForUpdate()
+                            ->findOrFail($requestId);
+
+                        if ($request->status !== 'pending') {
+                            throw ValidationException::withMessages([
+                                'request' => 'This correction request has already been reviewed.',
+                            ]);
+                        }
+
+                        $application = CvsaeApplication::query()
+                            ->lockForUpdate()
+                            ->findOrFail($request->cvsae_application_id);
+
+                        if ($application->allocated_at === null) {
+                            throw ValidationException::withMessages([
+                                'allocation' => 'This application no longer has an allocation to reassign.',
+                            ]);
+                        }
+
+                        $allocation->manuallyAllocate(
+                            $application,
+                            (int) $data['trade_id'],
+                            (int) $data['group_id'],
+                            $actor,
+                            $data['reason'],
+                        );
+
+                        $request->update([
+                            'status' => 'approved',
+                            'reviewed_by' => $actor->id,
+                            'reviewer_notes' => $data['reason'],
+                            'reviewed_at' => now(),
+                        ]);
+                    }, 3);
+
+                    $this->record->refresh();
+                    $this->refreshFormData(['status', 'reviewed_by', 'reviewer_notes', 'reviewed_at']);
+
+                    Notification::make()
+                        ->success()
+                        ->title('Correction applied')
+                        ->body('The allocation was updated and the request was marked approved.')
+                        ->send();
+                }),
+            Action::make('rejectRequest')
+                ->label('Reject request')
+                ->color('danger')
+                ->icon('heroicon-o-x-circle')
+                ->authorize(fn (): bool => auth()->user()->can('Update:ApplicationCorrectionRequest'))
+                ->visible(fn (): bool => $this->record->status === 'pending')
+                ->schema([
+                    Textarea::make('reviewer_notes')
+                        ->label('Reason for rejection')
+                        ->required()
+                        ->minLength(10)
+                        ->maxLength(2000),
+                ])
+                ->action(function (array $data): void {
+                    DB::transaction(function () use ($data): void {
+                        $request = ApplicationCorrectionRequest::query()
+                            ->lockForUpdate()
+                            ->findOrFail($this->record->getKey());
+
+                        if ($request->status !== 'pending') {
+                            throw ValidationException::withMessages([
+                                'request' => 'This correction request has already been reviewed.',
+                            ]);
+                        }
+
+                        $request->update([
+                            'status' => 'rejected',
+                            'reviewed_by' => auth()->id(),
+                            'reviewer_notes' => $data['reviewer_notes'],
+                            'reviewed_at' => now(),
+                        ]);
+                    }, 3);
+
+                    $this->record->refresh();
+                    $this->refreshFormData(['status', 'reviewed_by', 'reviewer_notes', 'reviewed_at']);
+
+                    Notification::make()
+                        ->success()
+                        ->title('Request rejected')
+                        ->body('The rejection and staff note have been recorded.')
+                        ->send();
+                }),
         ];
+    }
+
+    /** @return array<int, string> */
+    private function tradeOptions(): array
+    {
+        $application = $this->record->application;
+
+        return TradeCapacity::query()
+            ->with('trade')
+            ->where('academic_session_id', $application->academic_session_id)
+            ->get()
+            ->mapWithKeys(function (TradeCapacity $capacity) use ($application): array {
+                $allocated = CvsaeApplication::query()
+                    ->where('academic_session_id', $application->academic_session_id)
+                    ->where('allocated_trade_id', $capacity->trade_id)
+                    ->whereNotNull('allocated_at')
+                    ->whereKeyNot($application->getKey())
+                    ->count();
+                $offered = TradeWaitlistEntry::query()
+                    ->where('academic_session_id', $application->academic_session_id)
+                    ->where('trade_id', $capacity->trade_id)
+                    ->where('status', 'offered')
+                    ->count();
+                $places = max(0, (int) $capacity->capacity - $allocated - $offered);
+
+                return $places > 0
+                    ? [$capacity->trade_id => "{$capacity->trade->name} ({$places} places available)"]
+                    : [];
+            })
+            ->all();
+    }
+
+    /** @return array<int, string> */
+    private function groupOptions(mixed $tradeId): array
+    {
+        if (! is_numeric($tradeId)) {
+            return [];
+        }
+
+        $application = $this->record->application;
+        $period = $application->student_programme === 'regular' ? 'evening' : 'morning';
+
+        return TradeGroup::query()
+            ->where('academic_session_id', $application->academic_session_id)
+            ->where('trade_id', (int) $tradeId)
+            ->where('period', $period)
+            ->orderBy('code')
+            ->get()
+            ->mapWithKeys(function (TradeGroup $group) use ($application): array {
+                if ((int) $group->getKey() === (int) $application->trade_group_id) {
+                    return [];
+                }
+
+                $allocated = CvsaeApplication::query()
+                    ->where('trade_group_id', $group->getKey())
+                    ->whereNotNull('allocated_at')
+                    ->whereKeyNot($application->getKey())
+                    ->count();
+                $offered = TradeWaitlistEntry::query()
+                    ->where('offered_group_id', $group->getKey())
+                    ->where('status', 'offered')
+                    ->count();
+                $places = max(0, (int) $group->capacity - $allocated - $offered);
+
+                return $places > 0
+                    ? [$group->getKey() => "Group {$group->code} - {$group->day_of_week} - {$places} places"]
+                    : [];
+            })
+            ->all();
+    }
+
+    private function currentAllocationLabel(): string
+    {
+        $application = $this->record->application;
+        $application->loadMissing(['allocatedTrade', 'tradeGroup']);
+
+        if ($application->allocatedTrade === null || $application->tradeGroup === null) {
+            return 'No current allocation';
+        }
+
+        return "{$application->allocatedTrade->name} - Group {$application->tradeGroup->code} - {$application->tradeGroup->day_of_week}";
     }
 }

@@ -2,9 +2,9 @@
 
 namespace App\Filament\Resources\ApplicationCorrectionRequests\Tables;
 
-use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class ApplicationCorrectionRequestsTable
@@ -14,21 +14,30 @@ class ApplicationCorrectionRequestsTable
         return $table
             ->columns([
                 TextColumn::make('application.application_reference')
-                    ->searchable(),
+                    ->searchable()
+                    ->visibleFrom('md'),
                 TextColumn::make('application.matric_no')
                     ->searchable(),
-                TextColumn::make('requested_correction')->limit(70),
+                TextColumn::make('requested_correction')->limit(70)->wrap(),
                 TextColumn::make('status')
-                    ->searchable(),
-                TextColumn::make('reviewed_by')
-                    ->numeric()
+                    ->badge()
+                    ->color(fn (string $state): string => match ($state) {
+                        'approved' => 'success',
+                        'rejected' => 'danger',
+                        default => 'warning',
+                    })
                     ->sortable(),
+                TextColumn::make('reviewer.name')
+                    ->label('Reviewed by')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('submitted_at')
                     ->dateTime()
-                    ->sortable(),
+                    ->sortable()
+                    ->visibleFrom('md'),
                 TextColumn::make('reviewed_at')
                     ->dateTime()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
@@ -39,12 +48,18 @@ class ApplicationCorrectionRequestsTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                //
+                SelectFilter::make('status')
+                    ->options([
+                        'pending' => 'Pending review',
+                        'approved' => 'Approved',
+                        'rejected' => 'Rejected',
+                    ])
+                    ->default('pending'),
             ])
             ->recordActions([
-                ViewAction::make(),
-                EditAction::make(),
+                ViewAction::make()->label('Review'),
             ])
+            ->defaultSort('submitted_at', 'desc')
             ->toolbarActions([]);
     }
 }

@@ -10,11 +10,27 @@ class ApplicationCorrectionRequestInfolist
     public static function configure(Schema $schema): Schema
     {
         return $schema
+            ->columns(['default' => 1, 'md' => 2])
             ->components([
-                TextEntry::make('cvsae_application_id')
-                    ->numeric(),
-                TextEntry::make('student.id')
-                    ->label('Student'),
+                TextEntry::make('application.application_reference')
+                    ->label('Application reference'),
+                TextEntry::make('application.matric_no')
+                    ->label('Matric number'),
+                TextEntry::make('application.surname')
+                    ->label('Surname'),
+                TextEntry::make('application.other_names')
+                    ->label('Other names'),
+                TextEntry::make('application.student_programme')
+                    ->label('Programme'),
+                TextEntry::make('application.allocatedTrade.name')
+                    ->label('Current allocated trade')
+                    ->placeholder('Not allocated'),
+                TextEntry::make('application.tradeGroup.code')
+                    ->label('Current group')
+                    ->placeholder('Not allocated'),
+                TextEntry::make('application.tradeGroup.day_of_week')
+                    ->label('Current class day')
+                    ->placeholder('Not allocated'),
                 TextEntry::make('requested_correction')
                     ->columnSpanFull(),
                 TextEntry::make('status'),

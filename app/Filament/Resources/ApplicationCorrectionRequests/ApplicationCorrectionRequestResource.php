@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\ApplicationCorrectionRequests;
 
-use App\Filament\Resources\ApplicationCorrectionRequests\Pages\EditApplicationCorrectionRequest;
 use App\Filament\Resources\ApplicationCorrectionRequests\Pages\ListApplicationCorrectionRequests;
 use App\Filament\Resources\ApplicationCorrectionRequests\Pages\ViewApplicationCorrectionRequest;
 use App\Filament\Resources\ApplicationCorrectionRequests\Schemas\ApplicationCorrectionRequestForm;
@@ -48,7 +47,6 @@ class ApplicationCorrectionRequestResource extends Resource
         return [
             'index' => ListApplicationCorrectionRequests::route('/'),
             'view' => ViewApplicationCorrectionRequest::route('/{record}'),
-            'edit' => EditApplicationCorrectionRequest::route('/{record}/edit'),
         ];
     }
 }
