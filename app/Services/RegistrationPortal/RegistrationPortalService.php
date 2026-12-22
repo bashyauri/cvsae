@@ -33,7 +33,7 @@ class RegistrationPortalService
         $account = DB::connection('registration_portal')
             ->table('tb_accountcreation as account')
             ->leftJoin('student_register_form as profile', 'profile.account_id', '=', 'account.account_id')
-            ->leftJoin('department', 'department.department_id', '=', 'account.department_id')
+            ->leftJoin('department', 'department.department_id', '=', 'profile.department_id')
             ->where('account.matric_no', $normalizedMatricNumber)
             ->select([
                 'account.account_id',
@@ -41,7 +41,7 @@ class RegistrationPortalService
                 'account.surname',
                 'account.firstname',
                 'account.m_name',
-                'account.department_id',
+                'profile.department_id',
                 'account.p_number',
                 'account.email',
                 'department.department_name',
@@ -62,7 +62,7 @@ class RegistrationPortalService
             'surname' => (string) $account->surname,
             'firstname' => (string) $account->firstname,
             'other_names' => (string) ($account->m_name ?? ''),
-            'department_id' => (int) $account->department_id,
+            'department_id' => (int) ($account->department_id ?? 0),
             'department_name' => $account->department_name,
             'level' => $account->level,
             'sex' => $account->gender,

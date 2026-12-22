@@ -11,6 +11,8 @@ use App\Models\TradeGroup;
 use App\Models\TradeWaitlistEntry;
 use App\Services\Cvsae\TradeAllocationService;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -18,6 +20,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Grid;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -37,7 +40,7 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                 ->visible(fn (): bool => $this->record->status === 'pending'
                     && $this->record->application?->allocated_at !== null)
                 ->modalWidth('2xl')
-                ->modalDescription('Correct the programme, application type, or carry-over trade, then choose the eligible trade and group. Timetable rules and capacity are checked when you apply the correction.')
+                ->modalDescription('Update student details, date of birth, or photo as needed, correct application details, then choose the eligible trade and group. Timetable rules and capacity are checked when you apply the correction.')
                 ->schema([
                     Grid::make(['default' => 1, 'md' => 2])
                         ->schema([
@@ -53,6 +56,55 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                                 ->disabled()
                                 ->dehydrated(false)
                                 ->columnSpanFull(),
+                            TextInput::make('surname')
+                                ->label('Surname')
+                                ->default(fn (): string => $this->record->application->surname)
+                                ->required()
+                                ->maxLength(50),
+                            TextInput::make('other_names')
+                                ->label('Other names')
+                                ->default(fn (): string => $this->record->application->other_names)
+                                ->required()
+                                ->maxLength(100),
+                            TextInput::make('department')
+                                ->label('Department')
+                                ->default(fn (): ?string => $this->record->application->department)
+                                ->maxLength(100),
+                            TextInput::make('level')
+                                ->label('Level')
+                                ->default(fn (): ?string => $this->record->application->level)
+                                ->maxLength(20),
+                            TextInput::make('sex')
+                                ->label('Sex')
+                                ->default(fn (): ?string => $this->record->application->sex)
+                                ->maxLength(20),
+                            DatePicker::make('date_of_birth')
+                                ->label('Date of birth')
+                                ->default(fn (): ?string => $this->record->application->date_of_birth)
+                                ->required(),
+                            TextInput::make('phone_number')
+                                ->label('Phone number')
+                                ->tel()
+                                ->default(fn (): string => $this->record->application->phone_number)
+                                ->required()
+                                ->maxLength(20),
+                            TextInput::make('email')
+                                ->label('Email address')
+                                ->email()
+                                ->default(fn (): ?string => $this->record->application->email)
+                                ->nullable()
+                                ->maxLength(200),
+                            FileUpload::make('passport_photo')
+                                ->label('Replace passport photograph (optional)')
+                                ->default(fn (): ?string => $this->record->application->uploaded_passport_path)
+                                ->image()
+                                ->acceptedFileTypes(['image/jpeg', 'image/png'])
+                                ->maxSize(2048)
+                                ->imageEditor()
+                                ->disk('local')
+                                ->directory('passports/'.$this->record->student_id)
+                                ->visibility('private')
+                                ->helperText('Leave empty to keep the current photo. JPG or PNG, up to 2 MB.'),
                             Select::make('student_programme')
                                 ->label('Student programme')
                                 ->options(['regular' => 'Regular', 'evening' => 'Evening'])
@@ -142,6 +194,18 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                         $oldCarryOverTrade = $application->carry_over_trade;
                         $oldTradeId = (int) $application->allocated_trade_id;
                         $oldGroupId = (int) $application->trade_group_id;
+                        $oldDateOfBirth = $application->date_of_birth;
+                        $oldPhotoPath = $application->uploaded_passport_path;
+                        $oldStudentDetails = [
+                            'surname' => $application->surname,
+                            'other_names' => $application->other_names,
+                            'department' => $application->department,
+                            'level' => $application->level,
+                            'sex' => $application->sex,
+                            'date_of_birth' => $oldDateOfBirth,
+                            'phone_number' => $application->phone_number,
+                            'email' => $application->email,
+                        ];
                         $newProgramme = $data['student_programme'];
                         $newApplicationType = $data['application_type'];
                         $newCarryOverTrade = $newApplicationType === 'spillover' || ($data['carry_over_trade'] ?? null) === '__none__'
@@ -149,8 +213,32 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                             : ($data['carry_over_trade'] ?? null);
                         $newTradeId = (int) $data['trade_id'];
                         $newGroupId = (int) $data['group_id'];
+                        $newPhotoPath = $data['passport_photo'] ?? null;
+                        $newDateOfBirth = $data['date_of_birth'];
                         $auditNotes = trim($data['reason']);
                         $changes = [];
+
+                        $newStudentDetails = [
+                            'surname' => $data['surname'],
+                            'other_names' => $data['other_names'],
+                            'department' => $data['department'] ?? null,
+                            'level' => $data['level'] ?? null,
+                            'sex' => $data['sex'] ?? null,
+                            'date_of_birth' => $newDateOfBirth,
+                            'phone_number' => $data['phone_number'],
+                            'email' => $data['email'] ?? null,
+                        ];
+
+                        foreach ($newStudentDetails as $field => $value) {
+                            $oldValue = $oldStudentDetails[$field];
+                            if ($oldValue !== $value) {
+                                $changes[] = ucfirst(str_replace('_', ' ', $field)).' changed from '.($oldValue ?? 'blank').' to '.($value ?? 'blank');
+                            }
+                        }
+
+                        if ($newPhotoPath !== null && $oldPhotoPath !== $newPhotoPath) {
+                            $changes[] = 'Passport photograph replaced';
+                        }
 
                         if ($newCarryOverTrade !== null
                             && $newCarryOverTrade !== $oldCarryOverTrade
@@ -184,6 +272,10 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                         $application->student_programme = $newProgramme;
                         $application->application_type = $newApplicationType;
                         $application->carry_over_trade = $newCarryOverTrade;
+                        $application->fill($newStudentDetails);
+                        if ($newPhotoPath !== null) {
+                            $application->uploaded_passport_path = $newPhotoPath;
+                        }
                         $application->save();
 
                         $allocationChanged = $oldProgramme !== $newProgramme
@@ -206,6 +298,10 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                             'reviewer_notes' => $auditNotes,
                             'reviewed_at' => now(),
                         ]);
+
+                        if ($newPhotoPath !== null && $oldPhotoPath !== null && $oldPhotoPath !== $newPhotoPath) {
+                            Storage::disk('local')->delete($oldPhotoPath);
+                        }
                     }, 3);
 
                     $this->record->refresh();

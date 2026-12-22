@@ -85,6 +85,10 @@ class CvsaeApplicationController extends Controller
             $application->update(['passport_filename' => $registrationPassportFilename]);
         }
 
+        if ($application->department !== $context['profile']['department_name']) {
+            $application->update(['department' => $context['profile']['department_name']]);
+        }
+
         $dateOfBirth = $registrationPortal->normalizeDateOfBirth($application->date_of_birth)
             ?? $context['profile']['date_of_birth'];
         $trades = Trade::query()->where('is_active', true)->orderBy('name')->get();
@@ -155,7 +159,6 @@ class CvsaeApplicationController extends Controller
             'application_type' => ['required', Rule::in(array_keys(CvsaeApplication::APPLICATION_TYPES))],
             'surname' => ['required', 'string', 'max:50'],
             'other_names' => ['required', 'string', 'max:100'],
-            'department' => ['required', 'string', 'max:100'],
             'level' => ['required', 'string', Rule::in(array_keys($levelOptions))],
             'sex' => ['required', 'string', 'max:20'],
             'date_of_birth' => ['required', 'date'],
@@ -198,6 +201,7 @@ class CvsaeApplicationController extends Controller
         $data['carry_over_trade'] = $validated['application_type'] === 'spillover'
             ? null
             : ($validated['carry_over_trade'] ?? null);
+        $data['department'] = $context['profile']['department_name'];
         $data['phone_number'] = $context['profile']['phone_number'];
         $data['email'] = $context['profile']['email'];
         $data['passport_filename'] = $context['profile']['passport_filename'];
