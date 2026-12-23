@@ -10,6 +10,7 @@ use App\Models\TradeCapacity;
 use App\Models\TradeGroup;
 use App\Models\TradeWaitlistEntry;
 use App\Services\Cvsae\TradeAllocationService;
+use App\Services\RegistrationPortal\RegistrationPortalService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class ViewApplicationCorrectionRequest extends ViewRecord
 {
@@ -70,10 +72,12 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                                 ->label('Department')
                                 ->default(fn (): ?string => $this->record->application->department)
                                 ->maxLength(100),
-                            TextInput::make('level')
+                            Select::make('level')
                                 ->label('Level')
+                                ->options(fn (): array => $this->levelOptions())
                                 ->default(fn (): ?string => $this->record->application->level)
-                                ->maxLength(20),
+                                ->searchable()
+                                ->nullable(),
                             TextInput::make('sex')
                                 ->label('Sex')
                                 ->default(fn (): ?string => $this->record->application->sex)
@@ -356,6 +360,23 @@ class ViewApplicationCorrectionRequest extends ViewRecord
                         ->send();
                 }),
         ];
+    }
+
+    /** @return array<string, string> */
+    private function levelOptions(): array
+    {
+        try {
+            $options = app(RegistrationPortalService::class)->availableLevels();
+        } catch (Throwable) {
+            $options = [];
+        }
+
+        $currentLevel = trim((string) $this->record->application->level);
+        if ($currentLevel !== '' && ! array_key_exists($currentLevel, $options)) {
+            $options[$currentLevel] = $currentLevel.' (current)';
+        }
+
+        return $options;
     }
 
     /** @return array<int, string> */

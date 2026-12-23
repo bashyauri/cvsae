@@ -11,6 +11,7 @@ use App\Models\TradeGroup;
 use App\Models\TradeWaitlistEntry;
 use App\Services\Cvsae\StudentPasswordResetService;
 use App\Services\Cvsae\TradeAllocationService;
+use App\Services\RegistrationPortal\RegistrationPortalService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
@@ -22,6 +23,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class ViewCvsaeApplication extends ViewRecord
 {
@@ -50,9 +52,11 @@ class ViewCvsaeApplication extends ViewRecord
                     TextInput::make('department')
                         ->default(fn (): ?string => $this->record->department)
                         ->maxLength(100),
-                    TextInput::make('level')
+                    Select::make('level')
+                        ->options(fn (): array => $this->levelOptions())
+                        ->searchable()
                         ->default(fn (): ?string => $this->record->level)
-                        ->maxLength(20),
+                        ->nullable(),
                     TextInput::make('sex')
                         ->default(fn (): ?string => $this->record->sex)
                         ->maxLength(20),
@@ -332,6 +336,23 @@ class ViewCvsaeApplication extends ViewRecord
                     $this->refreshFormData(['allocated_trade_id', 'trade_group_id', 'allocated_by', 'allocated_at', 'status']);
                 }),
         ];
+    }
+
+    /** @return array<string, string> */
+    private function levelOptions(): array
+    {
+        try {
+            $options = app(RegistrationPortalService::class)->availableLevels();
+        } catch (Throwable) {
+            $options = [];
+        }
+
+        $currentLevel = trim((string) $this->record->level);
+        if ($currentLevel !== '' && ! array_key_exists($currentLevel, $options)) {
+            $options[$currentLevel] = $currentLevel.' (current)';
+        }
+
+        return $options;
     }
 
     /** @return array<string, string> */

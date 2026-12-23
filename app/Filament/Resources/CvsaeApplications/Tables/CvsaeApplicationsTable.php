@@ -154,13 +154,25 @@ class CvsaeApplicationsTable
                         'evening' => 'Evening',
                     ]),
                 SelectFilter::make('level')
-                    ->options(fn (): array => CvsaeApplication::query()
-                        ->whereNotNull('level')
-                        ->where('level', '!=', '')
-                        ->distinct()
-                        ->orderBy('level')
-                        ->pluck('level', 'level')
-                        ->all()),
+                    ->label('Level')
+                    ->options(fn (): array => self::levelFilterOptions())
+                    ->query(function (Builder $query, array $data): Builder {
+                        $level = $data['value'] ?? null;
+
+                        if ($level === null || $level === '') {
+                            return $query;
+                        }
+
+                        $aliases = self::levelAliases()[$level] ?? null;
+                        if ($aliases !== null) {
+                            return $query->whereRaw(
+                                "UPPER(REPLACE(REPLACE(REPLACE(TRIM(level), ' ', ''), '-', ''), '_', '')) IN (".implode(', ', array_fill(0, count($aliases), '?')).')',
+                                $aliases,
+                            );
+                        }
+
+                        return $query->where('level', $level);
+                    }),
                 SelectFilter::make('sex')
                     ->options(fn (): array => CvsaeApplication::query()
                         ->whereNotNull('sex')
@@ -301,5 +313,64 @@ class CvsaeApplicationsTable
                         }),
                 ]),
             ]);
+    }
+
+    /** @return array<string, string> */
+    private static function levelFilterOptions(): array
+    {
+        try {
+            $levels = app(RegistrationPortalService::class)->availableLevels();
+        } catch (Throwable) {
+            $levels = [];
+        }
+
+        $applicationLevels = CvsaeApplication::query()
+            ->whereNotNull('level')
+            ->where('level', '!=', '')
+            ->distinct()
+            ->orderBy('level')
+            ->pluck('level', 'level')
+            ->all();
+        $levels += $applicationLevels;
+        $options = [];
+        $aliasesByCanonical = self::levelAliases();
+        $knownAliases = [];
+
+        foreach ($aliasesByCanonical as $canonical => $aliases) {
+            $knownAliases = [...$knownAliases, ...$aliases];
+
+            foreach ($levels as $level) {
+                if (in_array(self::normalizeLevel($level), $aliases, true)) {
+                    $options[$canonical] = $canonical;
+                    break;
+                }
+            }
+        }
+
+        foreach ($levels as $level) {
+            if (! in_array(self::normalizeLevel($level), $knownAliases, true)) {
+                $options[$level] = $level;
+            }
+        }
+
+        ksort($options, SORT_NATURAL | SORT_FLAG_CASE);
+
+        return $options;
+    }
+
+    /** @return array<string, list<string>> */
+    private static function levelAliases(): array
+    {
+        return [
+            'ND1' => ['ND1', 'NDI'],
+            'ND2' => ['ND2', 'NDII'],
+            'HND1' => ['HND1', 'HNDI'],
+            'HND2' => ['HND2', 'HNDII'],
+        ];
+    }
+
+    private static function normalizeLevel(string $level): string
+    {
+        return str_replace([' ', '-', '_'], '', mb_strtoupper(trim($level)));
     }
 }

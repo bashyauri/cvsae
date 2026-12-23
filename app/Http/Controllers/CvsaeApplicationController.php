@@ -92,7 +92,11 @@ class CvsaeApplicationController extends Controller
         $dateOfBirth = $registrationPortal->normalizeDateOfBirth($application->date_of_birth)
             ?? $context['profile']['date_of_birth'];
         $trades = Trade::query()->where('is_active', true)->orderBy('name')->get();
-        $levelOptions = $this->levelOptions($context['profile']['level'], $application->level);
+        $levelOptions = $this->levelOptions(
+            $registrationPortal->availableLevels(),
+            $context['profile']['level'],
+            $application->level,
+        );
         $programme = $application->student_programme;
         $capacities = TradeCapacity::query()
             ->where('academic_session_id', $session->id)
@@ -153,7 +157,11 @@ class CvsaeApplicationController extends Controller
             ->where('academic_session_id', $context['session']->id)
             ->where('registration_account_id', $student->registration_account_id)
             ->firstOrFail();
-        $levelOptions = $this->levelOptions($context['profile']['level'], $application->level);
+        $levelOptions = $this->levelOptions(
+            $registrationPortal->availableLevels(),
+            $context['profile']['level'],
+            $application->level,
+        );
 
         $validated = $request->validate([
             'application_type' => ['required', Rule::in(array_keys(CvsaeApplication::APPLICATION_TYPES))],
@@ -381,16 +389,13 @@ class CvsaeApplicationController extends Controller
     }
 
     /** @return array<string, string> */
-    private function levelOptions(?string $registrationLevel, ?string $savedLevel = null): array
+    private function levelOptions(array $registrationLevels, ?string $registrationLevel, ?string $savedLevel = null): array
     {
-        $options = [
-            '100' => '100 Level',
-            '200' => '200 Level',
-            '300' => '300 Level',
-        ];
+        $options = $registrationLevels;
 
         foreach ([$registrationLevel, $savedLevel] as $level) {
-            if ($level !== null && $level !== '' && ! array_key_exists($level, $options)) {
+            $level = trim((string) $level);
+            if ($level !== '' && ! array_key_exists($level, $options)) {
                 $options[$level] = $level;
             }
         }

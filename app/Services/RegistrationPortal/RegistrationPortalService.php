@@ -7,6 +7,24 @@ use Illuminate\Support\Str;
 
 class RegistrationPortalService
 {
+    /** @return array<string, string> */
+    public function availableLevels(): array
+    {
+        return DB::connection('registration_portal')
+            ->table('student_register_form')
+            ->whereNotNull('level')
+            ->where('level', '!=', '')
+            ->distinct()
+            ->orderBy('level')
+            ->pluck('level')
+            ->map(fn (string $level): string => trim($level))
+            ->filter(fn (string $level): bool => $level !== '')
+            ->unique()
+            ->sort()
+            ->mapWithKeys(fn (string $level): array => [$level => $level])
+            ->all();
+    }
+
     /**
      * Find the authoritative student account and profile by matric number.
      *

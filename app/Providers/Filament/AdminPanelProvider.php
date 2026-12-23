@@ -30,6 +30,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
+            ->databaseNotifications()
             ->homeUrl(fn (): string => AdminUserGuide::getUrl())
             ->brandLogo(asset('images/wufpb-logo.png'))
             ->brandLogoHeight('3.5rem')
